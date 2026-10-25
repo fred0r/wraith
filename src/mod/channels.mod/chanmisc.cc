@@ -929,7 +929,7 @@ int channel_modify(char *result, struct chanset_t *chan, int items, char **item,
   if (!conf.bot->hub && (chan != chanset_default)) {
     // Check if groups changed or +/-backup set
     if (!restarting && !loading && (changed_groups || ((old_status ^ chan->status) & (CHAN_INACTIVE | CHAN_BACKUP)))) {
-      check_shouldjoin(chan);
+      check_shouldjoin(chan, changed_groups);
     }
     if (me_op(chan)) {
       if ((old_status ^ chan->status) & (CHAN_ENFORCEBANS|CHAN_NOUSERBANS|CHAN_DYNAMICBANS|CHAN_NOUSEREXEMPTS|CHAN_NOUSERINVITES|CHAN_DYNAMICEXEMPTS|CHAN_DYNAMICINVITES)) {
@@ -971,6 +971,10 @@ static void init_channel(struct chanset_t *chan, bool reset)
   chan->channel.lonely_whined = 0;
   chan->channel.limit_stable = now;   /* let the limit settle after (re)joining */
   chan->channel.limit_changed = 0;
+  chan->channel.parttime = 0;
+  chan->channel.groupchange_op_sent = 0;
+  chan->channel.groupchange_pending = false;
+  chan->channel.groupchange_timer = 0;
 
   if (!reset)
     my_setkey(chan, NULL);
@@ -992,6 +996,8 @@ static void init_channel(struct chanset_t *chan, bool reset)
   chan->channel.floodnum  = new bd::HashTable<bd::String, bd::HashTable<flood_t, int> >;
   chan->channel.cached_members = new bd::HashTable<bd::String, memberlist*>;
   chan->channel.hashed_members = new bd::HashTable<RfcString, memberlist*>;
+  chan->initial_bot_join = false;
+  chan->pending_bot_joins = new bd::HashTable<RfcString, bool>;
   /* Don't clear out existing roles, keep them until rebalancing
    * to not create a window of missing roles. */
   if (!chan->bot_roles) {
@@ -1066,10 +1072,19 @@ void clear_channel(struct chanset_t *chan, bool reset)
   delete chan->channel.hashed_members;
   chan->channel.hashed_members = NULL;
 
+  delete chan->pending_bot_joins;
+  chan->pending_bot_joins = NULL;
+  chan->initial_bot_join = false;
+
   if (chan->op_delegation_flush_timer) {
     timer_destroy(chan->op_delegation_flush_timer);
     chan->op_delegation_flush_timer = 0;
   }
+  if (chan->channel.groupchange_timer) {
+    timer_destroy(chan->channel.groupchange_timer);
+    chan->channel.groupchange_timer = 0;
+  }
+  chan->channel.groupchange_pending = false;
 
   if (reset)
     init_channel(chan, 1);

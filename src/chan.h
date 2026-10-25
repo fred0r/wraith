@@ -171,6 +171,8 @@ struct chan_t {
   time_t jointime;
   time_t parttime;
   time_t groupchange_op_sent;  /* when this bot (or a peer via 'go' msg) last sent group-change ops */
+  bool groupchange_pending;    /* waiting for a replacement-group bot to be opped */
+  int groupchange_timer;       /* 1s finish/retry timer for group changes */
   time_t no_op;
   time_t drone_jointime;
   time_t invite_retry;         /* when to re-request an invite while waiting to join a +i chan */
@@ -327,6 +329,10 @@ struct chanset_t {
 
   // My role bitmask
   int role;
+
+  // Initial bot join tracking, independent of channel modes.
+  bool initial_bot_join;
+  bd::HashTable<RfcString, bool> *pending_bot_joins;
 
   unsigned long role_rebalance_cookie;
 

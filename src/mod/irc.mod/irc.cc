@@ -481,7 +481,13 @@ void makecookie(char *out, size_t len, const char *chname, const memberlist* opp
   const char* hash2 = m2 ? cookie_hash(chname, opper, m2, &ts[4], randstring, key) : NULL;
   const char* hash3 = m3 ? cookie_hash(chname, opper, m3, &ts[4], randstring, key) : NULL;
   bd::String cookie = encrypt_string(MD5(key), bd::String(cookie_clear));
-  cookie = bd::base64Encode(cookie);
+  bd::String encoded_cookie;
+  if (!bd::base64Encode(cookie, encoded_cookie)) {
+    if (out && len)
+      out[0] = '\0';
+    return;
+  }
+  cookie = encoded_cookie;
 #ifdef DEBUG
 sdprintf("key: %s", key);
 sdprintf("cookie_clear: %s", cookie_clear);
@@ -533,16 +539,41 @@ void counter_clear(const char* botnick) {
 int checkcookie(const char *chname, const memberlist* opper, const memberlist* opped, const char *cookie, int indexHint) {
 #define HOST(_x) (6 + (_x) + ((hashes << 1) + hashes)) /* x + (hashes * 3) */
 #define SALT(_x) (1 + (_x) + ((hashes << 1) + hashes)) /* x + (hashes * 3) */
-  /* How many hashes are in the cookie? */
-  const size_t hashes = cookie[3] == '!' ? 1 : (cookie[6] == '!' ? 2 : 3);
+  if (!cookie)
+    return BC_HASH;
+
+  const size_t cookie_len = strlen(cookie);
+  size_t hashes = 0;
+
+  /* The hash count is taken from the first '!' marker. Validate the
+   * minimum prefix before indexing so a short MODE cookie cannot read
+   * past the string. */
+  if (cookie_len > 3 && cookie[3] == '!')
+    hashes = 1;
+  else if (cookie_len > 6 && cookie[6] == '!')
+    hashes = 2;
+  else if (cookie_len > 9 && cookie[9] == '!')
+    hashes = 3;
+  else
+    return BC_HASH;
+
+  if (cookie_len <= HOST(0))
+    return BC_HASH;
 
   char key[150] = "";
   const char *randstring = &cookie[SALT(0)];
 
   cookie_key(key, sizeof(key), randstring, opper, chname);
 
-  bd::String ciphertext = bd::base64Decode((char*) &cookie[HOST(0)]);
+  bd::String encoded_cookie(&cookie[HOST(0)]);
+  bd::String ciphertext;
+  if (!bd::base64Decode(encoded_cookie, ciphertext, false))
+    return BC_HASH;
+
   bd::String cleartext = decrypt_string(MD5(key), ciphertext);
+  if (cleartext.length() < 4 + 7 + 1)
+    return BC_HASH;
+
   char ts[8] = "";
   strlcpy(ts, cleartext.c_str() + 4, sizeof(ts));
   unsigned long counter = base64_to_int(cleartext.c_str() + 4 + 7);
@@ -553,10 +584,8 @@ int checkcookie(const char *chname, const memberlist* opper, const memberlist* o
   bd::String handle;
   if (conf.bot->u != opper->user) {
     handle = opper->user->handle;
-    if (bot_counters.contains(handle))
-      last_counter = bot_counters[handle];
-    else
-      last_counter = 0;
+    if (const unsigned long *last = bot_counters.try_get(handle))
+      last_counter = *last;
   }
 
 #ifdef DEBUG
@@ -590,7 +619,7 @@ sdprintf("hash: %s", hash);
          hash[HASH_INDEX3(i)] == cookie_index[2])) {
       /* Hash matched -- now check time */
       const time_t optime = atol(ts);
-      if ((((now + timesync) % 10000000) - optime) > 180)
+      if ((((now + timesync) % 10000000) - optime) > 3900)
         return BC_SLACK;
 
       //Only check on the first cookie
@@ -1207,8 +1236,9 @@ killmember(struct chanset_t *chan, const char *nick, bool cacheMember)
 void member_update_from_cache(struct chanset_t* chan, memberlist *m) {
   // Are they in the cache?
   const bd::String userhost(m->userhost);
-  if (chan->channel.cached_members->contains(userhost)) {
-    memberlist *cached_member = (*chan->channel.cached_members)[userhost];
+  memberlist *const *cached = chan->channel.cached_members->try_get(userhost);
+  if (cached) {
+    memberlist *cached_member = *cached;
 
     // Update important flood tracking information
     swap(m->floodtime, cached_member->floodtime);
@@ -1504,15 +1534,86 @@ raise_limit(struct chanset_t *chan, int default_limitraise)
   return false;
 }
 
-void check_shouldjoin(struct chanset_t* chan)
+bool groupchange_replacement_opped(struct chanset_t* chan)
+{
+  if (!chan)
+    return false;
+
+  for (memberlist *m = chan->channel.member; m && m->nick[0]; m = m->next) {
+    if (m->is_me || m->split || !chan_hasop(m) || !member_getuser(m) ||
+        !is_bot(m->user))
+      continue;
+
+    struct flag_record fr = { FR_CHAN|FR_GLOBAL|FR_BOT, 0, 0, 0 };
+    get_user_flagrec(m->user, &fr, chan->dname, chan);
+    if (chk_op(fr, chan) && bot_shouldjoin(m->user, &fr, chan))
+      return true;
+  }
+
+  return false;
+}
+
+static void groupchange_op_new_members(struct chanset_t* chan)
+{
+  if (!me_op(chan))
+    return;
+
+  struct flag_record fr = { FR_CHAN|FR_GLOBAL|FR_BOT, 0, 0, 0 };
+
+  for (memberlist *m = chan->channel.member; m && m->nick[0]; m = m->next) {
+    if (m->is_me || m->split || chan_hasop(m) || chan_sentop(m) ||
+        !member_getuser(m) || !is_bot(m->user))
+      continue;
+
+    get_user_flagrec(m->user, &fr, chan->dname, chan);
+    if (chk_op(fr, chan) && bot_shouldjoin(m->user, &fr, chan))
+      do_op(m, chan, 0, 0);
+  }
+
+  flush_mode(chan, QUICK);
+}
+
+static void groupchange_send_go(struct chanset_t* chan)
+{
+  if (chan->channel.groupchange_op_sent)
+    return;
+
+  chan->channel.groupchange_op_sent = now;
+
+  char go_msg[120];
+  simple_snprintf(go_msg, sizeof(go_msg), "go %s", chan->dname);
+  putallbots(go_msg);
+}
+
+void check_shouldjoin(struct chanset_t* chan, bool group_change)
 {
   if ((channel_active(chan) || channel_pending(chan)) && !shouldjoin(chan)) {
+    if (group_change || chan->channel.groupchange_pending) {
+      if (!chan->channel.groupchange_pending) {
+        putlog(LOG_WARNING, "*",
+            "Group change for %s: waiting for an opped replacement bot",
+            chan->dname);
+      }
+      chan->channel.groupchange_pending = true;
+
+      /* One opped bot in the new groups is enough to protect the channel. */
+      if (groupchange_replacement_opped(chan)) {
+        groupchange_send_go(chan);
+        chan->channel.parttime = now;
+        schedule_groupchange_check(chan, 1);
+        return;
+      }
+
+      /* Keep the old bot in place until a replacement is opped. */
+      groupchange_op_new_members(chan);
+      groupchange_send_go(chan);
+      chan->channel.parttime = 0;
+      schedule_groupchange_check(chan, 10);
+      return;
+    }
+
     if (!chan->channel.groupchange_op_sent) {
-      /* Op any bots that are allowed to have op before we leave, so the channel
-       * doesn't lose all ops when we part. Don't require bot_shouldjoin() here:
-       * the new-group bots may have joined before their groups variable has been
-       * synced to this bot, and the only bots joining while we are parting are
-       * the replacement-group bots anyway. */
+      /* Non-group leave, including +inactive/-backup. */
       if (me_op(chan)) {
         struct flag_record fr = { FR_CHAN|FR_GLOBAL|FR_BOT, 0, 0, 0 };
         for (memberlist *m = chan->channel.member; m && m->nick[0]; m = m->next) {
@@ -1534,6 +1635,11 @@ void check_shouldjoin(struct chanset_t* chan)
       chan->channel.parttime = now + 5;
     }
   } else if (shouldjoin(chan)) {
+    if (chan->channel.groupchange_pending) {
+      chan->channel.groupchange_pending = false;
+      chan->channel.parttime = 0;
+      chan->channel.groupchange_op_sent = 0;
+    }
     join_chan(chan);
   } else if (channel_inactive(chan)) {
     /* Channel is +inactive but bot's group now matches — clear inactive and join */
@@ -1913,6 +2019,8 @@ void rebalance_roles_chan(struct chanset_t* chan)
   /* Set my own roles */
   chan->role = (*chan->bot_roles)[conf.bot->nick];
   free(bot_bits);
+  if (chan->bot_roles->size() > 0)
+    chan->initial_bot_join = false;
   /* Reset to tand_updates which ensures a trigger on unlink/link. */
   chan->role_rebalance_cookie = tand_updates;
 }
