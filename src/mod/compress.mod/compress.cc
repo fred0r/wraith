@@ -93,17 +93,19 @@ static int is_compressedfile(char *filename)
 
   char buf1[50] = "", buf2[50] = "";
   FILE *fin = NULL;
-  int len1, len2, i;
+  gzFile gzfin = NULL;
+  int len1, len2;
+  size_t i;
 
   /* Read data with zlib routines.
    */
-  fin = gzopen(filename, "rb");
-  if (!fin)
+  gzfin = gzopen(filename, "rb");
+  if (!gzfin)
     return COMPF_FAILED;
-  len1 = gzread(fin, buf1, sizeof(buf1));
+  len1 = gzread(gzfin, buf1, sizeof(buf1));
   if (len1 < 0)
     return COMPF_FAILED;
-  if (gzclose(fin) != Z_OK)
+  if (gzclose(gzfin) != Z_OK)
     return COMPF_FAILED;
 
   /* Read raw data.
@@ -145,7 +147,8 @@ static int uncompress_to_file(char *f_src, char *f_target)
 
   char buf[BUFLEN] = "";
   int len;
-  FILE *fin = NULL, *fout = NULL;
+  gzFile fin = NULL;
+  FILE *fout = NULL;
 
   fin = gzopen(f_src, "rb");
   if (!fin) {
@@ -203,7 +206,7 @@ inline static void adjust_mode_num(int *mode)
 #ifdef HAVE_MMAP
 /* Attempt to compress in one go, by mmap'ing the file to memory.
  */
-static int compress_to_file_mmap(FILE *fout, FILE *fin)
+static int compress_to_file_mmap(gzFile fout, FILE *fin)
 {
     size_t len;
     int ifd = fileno(fin);
@@ -217,16 +220,16 @@ static int compress_to_file_mmap(FILE *fout, FILE *fin)
       return COMPF_ERROR;
 
     /* mmap file contents to memory */
-    buf = mmap(0, st.st_size, PROT_READ, MAP_PRIVATE, ifd, 0);
-    if (buf < 0)
+    buf = (char *) mmap(0, st.st_size, PROT_READ, MAP_PRIVATE, ifd, 0);
+    if (buf == MAP_FAILED)
       return COMPF_ERROR;
 
     /* Compress the whole file in one go */
     len = gzwrite(fout, buf, st.st_size);
-    if (len != (int) st.st_size)
+    munmap(buf, st.st_size);
+    if (len != (size_t) st.st_size)
       return COMPF_ERROR;
 
-    munmap(buf, st.st_size);
     fclose(fin);
     if (gzclose(fout) != Z_OK)
       return COMPF_ERROR;
@@ -239,7 +242,8 @@ static int compress_to_file_mmap(FILE *fout, FILE *fin)
 static int compress_to_file(char *f_src, char *f_target, int mode_num)
 {
   char buf[BUFLEN] = "", mode[5] = "";
-  FILE *fin = NULL, *fout = NULL;
+  FILE *fin = NULL;
+  gzFile fout = NULL;
   size_t len;
   int ret = COMPF_ERROR;
 
@@ -287,7 +291,7 @@ static int compress_to_file(char *f_src, char *f_target, int mode_num)
     }
     if (!len)
       break;
-    if (gzwrite(fout, buf, (unsigned int) len) != len) {
+    if ((size_t) gzwrite(fout, buf, (unsigned int) len) != len) {
       putlog(LOG_MISC, "*", "Failed to compress file `%s': gzwrite failed.",
 	     f_src);
       goto err;

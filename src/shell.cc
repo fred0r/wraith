@@ -478,7 +478,7 @@ int shell_exec(const char *cmdline, const char *input, char **output,
 
   if (x) {		/* Parent: wait for the child to complete */
     int st = 0;
-    size_t fs = 0;
+    long fs = 0;
 
 #ifdef PR_SET_PTRACER
     // Allow the child to debug the parent on Linux 3.4+
@@ -496,15 +496,19 @@ int shell_exec(const char *cmdline, const char *input, char **output,
 
       fseek(err->f, 0, SEEK_END);
       fs = ftell(err->f);
-      if (fs == 0) {
+      if (fs <= 0) {
         (*erroutput) = NULL;
       } else {
         buf = (char *) calloc(1, fs + 1);
-        fseek(err->f, 0, SEEK_SET);
-        if (!fread(buf, 1, fs, err->f))
-          fs = 0;
-        buf[fs] = 0;
-        (*erroutput) = buf;
+        if (!buf) {
+          (*erroutput) = NULL;
+        } else {
+          fseek(err->f, 0, SEEK_SET);
+          if (!fread(buf, 1, fs, err->f))
+            fs = 0;
+          buf[fs] = 0;
+          (*erroutput) = buf;
+        }
       }
     }
     delete err;
@@ -513,15 +517,19 @@ int shell_exec(const char *cmdline, const char *input, char **output,
 
       fseek(out->f, 0, SEEK_END);
       fs = ftell(out->f);
-      if (fs == 0) {
+      if (fs <= 0) {
         (*output) = NULL;
       } else {
         buf = (char *) calloc(1, fs + 1);
-        fseek(out->f, 0, SEEK_SET);
-        if (!fread(buf, 1, fs, out->f))
-          fs = 0;
-        buf[fs] = 0;
-        (*output) = buf;
+        if (!buf) {
+          (*output) = NULL;
+        } else {
+          fseek(out->f, 0, SEEK_SET);
+          if (!fread(buf, 1, fs, out->f))
+            fs = 0;
+          buf[fs] = 0;
+          (*output) = buf;
+        }
       }
     }
     delete out;

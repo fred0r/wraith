@@ -741,7 +741,9 @@ int egg_dns_reverse(const char *ip, interval_t timeout, dns_callback_t callback,
 	/* check if the query was already made */
 	if ((q = find_query(ip))) {
 		sdprintf("egg_dns_reverse(%s, %d): Already querying -> %d", ip, timeout, q->id);
-		return(-1);
+		/* Match egg_dns_lookup(): -2 means the query is in flight and
+		 * the supplied callback will NOT be invoked. */
+		return(-2);
 	}
 
 	q = alloc_query(client_data, callback, ip);

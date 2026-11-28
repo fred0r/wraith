@@ -371,19 +371,22 @@ int allocsock(int sock, int options)
 void setsock(int sock, int options)
 {
   int i = allocsock(sock, options);
-  bool parm;
+  int parm = 0;
 
   if (((sock != STDOUT) || backgrd) && !(socklist[i].flags & SOCK_NONSOCK)) {
     parm = 1;
-    setsockopt(sock, SOL_SOCKET, SO_KEEPALIVE, (void *) &parm, sizeof(int));
+    setsockopt(sock, SOL_SOCKET, SO_KEEPALIVE, (void *) &parm, sizeof(parm));
 
-    parm = 0;
-    setsockopt(sock, SOL_SOCKET, SO_LINGER, (void *) &parm, sizeof(int));
+    struct linger linger_opt;
+
+    linger_opt.l_onoff = 0;
+    linger_opt.l_linger = 0;
+    setsockopt(sock, SOL_SOCKET, SO_LINGER, (void *) &linger_opt, sizeof(linger_opt));
   }
   if (options & SOCK_LISTEN) {
     /* Tris says this lets us grab the same port again next time */
     parm = 1;
-    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, (void *) &parm, sizeof(int));
+    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, (void *) &parm, sizeof(parm));
   }
   /* Yay async i/o ! */
   fcntl(sock, F_SETFL, O_NONBLOCK);

@@ -544,14 +544,20 @@ char *str_escape(const char *str, const char divc, const char mask)
   const char	*s = NULL;
 
   b = buf = (char *) calloc(1, buflen + 1);
+  if (!buf)
+    return NULL;
 
   for (s = str; *s; s++) {
     /* Resize buffer. */
     if ((buflen - blen) <= 3) {
       buflen <<= 1;		/* * 2 */
-      buf = (char *) realloc(buf, buflen + 1);
-      if (!buf)
-	return NULL;
+      char *tmp = (char *) realloc(buf, buflen + 1);
+
+      if (!tmp) {
+        free(buf);
+        return NULL;
+      }
+      buf = tmp;
       b = buf + blen;
     }
 
@@ -1172,35 +1178,50 @@ char *replace(const char *string, const char *oldie, const char *newbie)
   if (oldie == NULL || !oldie[0])
     return (char *) string;
 
-  char *c = NULL;
+  if (newbie == NULL)
+    newbie = "";
 
-  if ((c = (char *) strstr(string, oldie)) == NULL) 
+  const char *c = strstr(string, oldie);
+
+  if (c == NULL)
     return (char *) string;
 
   static int n = 0;
   static char newstring_buf[REPLACES][1024];
-  char *newstring = newstring_buf[n++];
+  char *newstring = newstring_buf[n];
+  n = (n + 1) % REPLACES;
 
-  memset(newstring, 0, 1024);
-  if (n == REPLACES)
-    n = 0;
+  const size_t capacity = sizeof(newstring_buf[0]) - 1;
+  const size_t new_len = strlen(newbie), old_len = strlen(oldie);
+  size_t out = 0, str_index = 0;
 
-  const size_t new_len = strlen(newbie), old_len = strlen(oldie), end = (strlen(string) - old_len);
-  size_t str_index = 0, newstr_index = 0, oldie_index = c - string, cpy_len;
+  while (c != NULL) {
+    size_t cpy_len = (size_t) (c - string) - str_index;
 
-  while(str_index <= end && c != NULL) {
-    cpy_len = oldie_index-str_index;
-    strncpy(newstring + newstr_index, string + str_index, cpy_len);
-    newstr_index += cpy_len;
-    str_index += cpy_len;
-    strcpy(newstring + newstr_index, newbie);
-    newstr_index += new_len;
-    str_index += old_len;
-    if((c = (char *) strstr(string + str_index, oldie)) != NULL)
-     oldie_index = c - string;
+    if (cpy_len > capacity - out)
+      cpy_len = capacity - out;
+    memcpy(newstring + out, string + str_index, cpy_len);
+    out += cpy_len;
+
+    size_t room = capacity - out;
+    size_t add_len = new_len < room ? new_len : room;
+
+    memcpy(newstring + out, newbie, add_len);
+    out += add_len;
+
+    str_index = (size_t) (c - string) + old_len;
+    c = strstr(string + str_index, oldie);
   }
-  strcpy(newstring + newstr_index, string + str_index);
-  return (newstring);
+
+  size_t tail_len = strlen(string + str_index);
+
+  if (tail_len > capacity - out)
+    tail_len = capacity - out;
+  memcpy(newstring + out, string + str_index, tail_len);
+  out += tail_len;
+  newstring[out] = '\0';
+
+  return newstring;
 }
 
 char* replace_vars(char *buf) {

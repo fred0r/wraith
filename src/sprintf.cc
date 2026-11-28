@@ -28,7 +28,7 @@
 #include "base64.h"
 #include <stdarg.h>
 
-static char buf_convert[20] = "";
+static char buf_convert[24] = "";
 static char *int_to_string(const long val, const unsigned int base)
 {
   buf_convert[sizeof(buf_convert) - 1] = 0;
@@ -37,21 +37,18 @@ static char *int_to_string(const long val, const unsigned int base)
     return buf_convert + sizeof(buf_convert) - 2;
   }
 
-  bool negative = 0;
-  long uval = val;
-
-  if (val < 0) {
-    negative = 1;
-    uval = -val;
-  }
+  bool negative = (val < 0);
+  unsigned long uval = negative
+      ? (unsigned long) (-(val + 1)) + 1UL
+      : (unsigned long) val;
 
   int place = sizeof(buf_convert) - 1;
-  while (uval && place >= 0) {
+  while (uval && place > 0) {
     buf_convert[--place] = '0' + uval % base;
     uval /= base;
   }
 
-  if (negative)
+  if (negative && place > 0)
     buf_convert[--place] = '-';
  
   return buf_convert + place;
@@ -67,7 +64,7 @@ static char *unsigned_int_to_string(unsigned long val, const unsigned int base, 
 
   int place = sizeof(buf_convert) - 1;
 
-  while (val && place >= 0) {
+  while (val && place > 0) {
     buf_convert[--place] = (caps ? "0123456789ABCDEF" : "0123456789abcdef")[val % base];
     val /= base;
   }
@@ -83,6 +80,9 @@ size_t simple_vsnprintf(char *buf, size_t size, const char *format, va_list va)
   long width = 0;
   bool islong = 0, caps = false, width_modifier = false, rpad = false;
   char pad = ' ';
+
+  if (size == 0)
+    return 0;
 
 re_eval:
   while (*fp && c < size - 1) {
