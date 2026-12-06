@@ -218,7 +218,7 @@ int socket_create(const char *dest_ip, int dest_port, const char *src_ip, int sr
 			int i = -1;
 			if ((i = findanysnum(sock)) != -1) {
 				socklist[i].flags = (socklist[i].flags & ~SOCK_VIRTUAL) | SOCK_CONNECT | SOCK_PASS;
-				socklist[i].host = strdup(dest_ip);
+				socklist[i].host = strdup(dest_ip ? dest_ip : passive[0]);
 				socklist[i].port = dest_port;
 			}
 

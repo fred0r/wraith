@@ -564,9 +564,16 @@ int shell_exec(const char *cmdline, const char *input, char **output,
       char *p = NULL;
       int n = 0;
       char *mycmdline = strdup(cmdline);
+      const int max_args = (int) (sizeof(argv) / sizeof(argv[0])) - 1;
 
-      while (mycmdline[0] && (p = newsplit(&mycmdline)))
+      if (!mycmdline)
+        exit(1);
+      while (mycmdline[0] && n < max_args && (p = newsplit(&mycmdline)))
         argv[n++] = p;
+      if (n == 0) {
+        free(mycmdline);
+        exit(1);
+      }
       argv[n] = NULL;
 
     } else {

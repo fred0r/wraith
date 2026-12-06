@@ -916,6 +916,9 @@ restart(int idx)
   FILE *fp = NULL;
   if (!(fp = fopen(conf.bot->pid_file, "w"))) {
     putlog(LOG_MISC, "*", STR("Could not restart: cannot write pid file %s: %s"), conf.bot->pid_file, strerror(errno));
+    free(argv[0]);
+    free(argv[1]);
+    free(argv[2]);
     return;
   }
   fprintf(fp, "%d %s\n", getpid(), socks->file);
@@ -925,6 +928,9 @@ restart(int idx)
 
   /* hopefully this is never reached */
   putlog(LOG_MISC, "*", STR("Could not restart: %s"), strerror(errno));
+  free(argv[0]);
+  free(argv[1]);
+  free(argv[2]);
   return;
 }
 

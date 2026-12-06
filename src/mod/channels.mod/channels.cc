@@ -124,8 +124,10 @@ parsebots(char *bots, char *botn) {
     char *list = strdup(bots), *bot = strtok(list, ",");
 
     while(bot && *bot) {
-      if (!strcasecmp(bot, botn))
+      if (!strcasecmp(bot, botn)) {
+        free(list);
         return 1;
+      }
       bot = strtok((char*) NULL, ",");
     }
     free(list);

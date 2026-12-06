@@ -76,6 +76,9 @@ void init_party()
 
 tand_t *findbot(const char *who)
 {
+  if (!who)
+    return NULL;
+
   for (tand_t* ptr = tandbot; ptr; ptr = ptr->next)
     if (!strcasecmp(ptr->bot, who))
       return ptr;

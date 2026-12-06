@@ -599,18 +599,28 @@ static void cmd_nohelp(int idx, char *par)
   bind_entry_t *entry = NULL;
   bind_table_t *table = bind_table_lookup("dcc");
 
+  if (!buf)
+    return;
+
   buf[0] = 0;
 
   for (entry = table->entries; entry; entry = entry->next) {
     if (findhelp(entry->mask) == NULL) {
       siz = strlen(buf) + 2 + strlen(entry->mask) + 1;
-      buf = (char *) realloc(buf, siz);
+      char *tmp = (char *) realloc(buf, siz);
+
+      if (!tmp) {
+        free(buf);
+        return;
+      }
+      buf = tmp;
       strlcat(buf, entry->mask, siz);
       strlcat(buf, ", ", siz);
     }
   }
 
   dumplots(idx, "", buf);
+  free(buf);
 }
 
 static int comp_help_t(const void *m1, const void *m2) {

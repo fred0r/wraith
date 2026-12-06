@@ -152,6 +152,12 @@ void bot_remotecmd(int idx, char *par) {
   if (par[0])
     fidx = newsplit(&par);
 
+  /* Make sure the message names a target and source bot. */
+  if (!tbot || !fbot || !fhnd || !fidx) {
+    fake_alert(idx, "direction", fbot ? fbot : "*", "rc");
+    return;
+  }
+
   /* Make sure the bot is valid */
   int i = nextbot(fbot);
   if (i != idx) {
@@ -181,6 +187,12 @@ void bot_remotereply(int idx, char *par) {
     fhnd = newsplit(&par);
   if (par[0])
     fidx = newsplit(&par);
+
+  /* Make sure the message names a target and source bot. */
+  if (!tbot || !fbot || !fhnd || !fidx) {
+    fake_alert(idx, "direction", fbot ? fbot : "*", "rr");
+    return;
+  }
 
   /* Make sure the bot is valid */
   int i = nextbot(fbot);
