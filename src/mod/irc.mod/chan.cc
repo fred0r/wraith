@@ -865,10 +865,8 @@ char *quickban(struct chanset_t *chan, const char *from)
 void kick_all(struct chanset_t *chan, char *hostmask, const char *comment, int bantype)
 {
   int flushed = 0;
-  struct flag_record fr = {FR_GLOBAL | FR_CHAN, 0, 0, 0 };
 
   for (memberlist *m = chan->channel.member; m && m->nick[0]; m = m->next) {
-    get_user_flagrec(m->user, &fr, chan->dname, chan);
     if ((wild_match(hostmask, m->from) || match_cidr(hostmask, m->from) ||
           (m->userip[0] && (wild_match(hostmask, m->fromip) || match_cidr(hostmask, m->fromip)))) &&
         !chan_sentkick(m) &&
@@ -899,8 +897,6 @@ static void refresh_ban_kick(struct chanset_t* chan, memberlist *m, const char *
 {
   if (!m || chan_sentkick(m))
     return;
-  struct flag_record fr = {FR_GLOBAL | FR_CHAN, 0, 0, 0 };
-  get_user_flagrec(m->user, &fr, chan->dname, chan);
 
   /* Check global bans in first cycle and channel bans
      in second cycle. */
@@ -1235,7 +1231,7 @@ static void check_this_member(struct chanset_t *chan, memberlist *m,
     /* if (target_priority(chan, m, 1)) */
       add_mode(chan, '-', 'o', m);
   } else if (!chan_hasop(m) && (chan->role & ROLE_OP) && chk_autoop(m, *fr, chan)) {
-    do_op(m, chan, 1, 0);
+    do_op(m, chan, (m->user && m->user->bot) ? 0 : 1, 0);
   }
   if (dovoice(chan)) {
     if (chan_hasvoice(m) && !chan_hasop(m)) {

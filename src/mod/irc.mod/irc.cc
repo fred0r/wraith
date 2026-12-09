@@ -455,7 +455,7 @@ void cache_invite(struct chanset_t *chan, const char *nick,
   cchan->invited = 1;
   cchan->invite = 0;
 #endif /* CACHE */
-  dprintf(DP_SERVER, "INVITE %s %s\n", nick, chan->name);
+  dprintf(DP_MODE, "INVITE %s %s\n", nick, chan->name);
 }
 
 void makecookie(char *out, size_t len, const char *chname, const memberlist* opper, const memberlist* m1, const memberlist* m2, const memberlist* m3) {
