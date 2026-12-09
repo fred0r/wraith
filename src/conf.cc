@@ -223,7 +223,7 @@ confedit()
   signal(SIGCONT, SIG_DFL);
 
   my_gettime(&ts1);
-  switch (pid = vfork()) {
+  switch (pid = fork()) {
     case -1:
       fatal(STR("Cannot fork"), 0);
     case 0:

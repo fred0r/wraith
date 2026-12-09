@@ -601,6 +601,10 @@ static void cmd_nohelp(int idx, char *par)
 
   if (!buf)
     return;
+  if (!table) {
+    free(buf);
+    return;
+  }
 
   buf[0] = 0;
 

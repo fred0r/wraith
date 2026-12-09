@@ -99,6 +99,9 @@ void botnet_send_cmdpass(int idx, const char *cmd, const char *pass)
 int botnet_send_cmd(const char *fbot, const char *bot,
     const char *fhnd, int fromidx, const char *cmd)
 {
+  if (!fbot || !bot || !fhnd || !cmd)
+    return 0;
+
   int i = nextbot(bot);
 
   if (i >= 0) {
@@ -116,6 +119,9 @@ int botnet_send_cmd(const char *fbot, const char *bot,
 
 void botnet_send_cmd_broad(int idx, const char *fbot,
     const char *fhnd, int fromidx, const char *cmd) {
+  if (!fbot || !fhnd || !cmd)
+    return;
+
   if (tands > 0) {
     size_t len = simple_snprintf(OBUF, sizeof OBUF, "rc * %s %s %i %s\n", fbot, fhnd, fromidx, cmd);
     send_tand_but(idx, OBUF, len);
@@ -131,6 +137,9 @@ void botnet_send_cmd_broad(int idx, const char *fbot,
 
 void botnet_send_cmdreply(const char *fbot, const char *bot, const char *to,
     const char *toidx, const char *ln) {
+  if (!fbot || !bot || !to || !toidx || !ln)
+    return;
+
   int i = nextbot(bot);
 
   if (i >= 0) {

@@ -326,6 +326,9 @@ bool u_addmask(char type, struct chanset_t *chan, char *who, const char *from, c
   else if (type == 'I')
     u = chan ? &chan->invites : &global_invites;
 
+  if (!u)
+    return false;
+
   strlcpy(host, who, sizeof(host));
   /* Choke check: fix broken bans (must have '!' and '@') */
   if ((strchr(host, '!') == NULL) && (strchr(host, '@') == NULL))

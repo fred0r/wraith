@@ -1086,18 +1086,17 @@ identd_open(const char *sourceIp, const char *destIp, int identd)
         free(p);
       }
 
+      bool write_ok = true;
+
       if (ftruncate(fileno(f), 0))
-        goto failure;
+        write_ok = false;
+      else if (strlen(outbuf) && !fwrite(outbuf, 1, strlen(outbuf), f))
+        write_ok = false;
+      else if (fprintf(f, "to %s from %s { reply \"%s\" }\n", destIp, sourceIp, origbotname) < 0)
+        write_ok = false;
 
-      if (strlen(outbuf))
-        if (!fwrite(outbuf, 1, strlen(outbuf), f))
-          goto failure;
-
-      //And make a record in the oidentd.conf to spoof the ident request from this port->dest-prot
-      fprintf(f, "to %s from %s { reply \"%s\" }\n", destIp, sourceIp, origbotname);
-      
-failure:
-      fflush(f);
+      if (write_ok)
+        fflush(f);
 #ifdef LOCK_EX
       flock(fileno(f), LOCK_UN);
 #endif

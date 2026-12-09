@@ -542,13 +542,13 @@ int shell_exec(const char *cmdline, const char *input, char **output,
 //    errd = fileno(errFile);
 
     if (dup2(in->fd, STDIN_FILENO) == (-1)) {
-      exit(1);
+      _exit(1);
     }
     if (dup2(out->fd, STDOUT_FILENO) == (-1)) {
-      exit(1);
+      _exit(1);
     }
     if (dup2(err->fd, STDERR_FILENO) == (-1)) {
-      exit(1);
+      _exit(1);
     }
 
     // Close all sockets
@@ -567,12 +567,12 @@ int shell_exec(const char *cmdline, const char *input, char **output,
       const int max_args = (int) (sizeof(argv) / sizeof(argv[0])) - 1;
 
       if (!mycmdline)
-        exit(1);
+        _exit(1);
       while (mycmdline[0] && n < max_args && (p = newsplit(&mycmdline)))
         argv[n++] = p;
       if (n == 0) {
         free(mycmdline);
-        exit(1);
+        _exit(1);
       }
       argv[n] = NULL;
 
@@ -584,7 +584,7 @@ int shell_exec(const char *cmdline, const char *input, char **output,
     }
 
     execvp(argv[0], &argv[0]);
-    exit(1);
+    _exit(1);
   }
 }
 
@@ -592,7 +592,7 @@ int simple_exec(const char* argv[]) {
   pid_t pid, savedpid;
   int status;
 
-  switch ((pid = vfork())) {
+  switch ((pid = fork())) {
     case -1:
       return -1;
     case 0:		//child

@@ -181,8 +181,8 @@ rotate_key(char* key, int& seed)
 /* HMAC-SHA256 based key rotation for chacha-poly-v2 links.
  * Output is base64-encoded to fit the char[33] C-string key storage
  * (no embedded nulls, strlen always returns 32). The 4-byte counter is
- * intentionally serialized in host byte order to stay wire-compatible with
- * existing peers.
+ * serialized little-endian: identical to the previous host-order encoding
+ * on little-endian peers, but now portable across endianness.
  */
 static bool
 chacha_rotate(char* key, int& seed)
@@ -192,7 +192,10 @@ chacha_rotate(char* key, int& seed)
 
   uint32_t counter_value = static_cast<uint32_t>(seed);
   unsigned char counter[sizeof(counter_value)];
-  memcpy(counter, &counter_value, sizeof(counter));
+  counter[0] = static_cast<unsigned char>(counter_value & 0xff);
+  counter[1] = static_cast<unsigned char>((counter_value >> 8) & 0xff);
+  counter[2] = static_cast<unsigned char>((counter_value >> 16) & 0xff);
+  counter[3] = static_cast<unsigned char>((counter_value >> 24) & 0xff);
 
   unsigned char hmac_out[32];
   unsigned int outlen = 0;
